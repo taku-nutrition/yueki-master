@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>輸液電解質マスター — 管理栄養士のための学習ツール</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d7377">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="輸液マスター">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+  body { margin: 0; background: #f5f7f8; }
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700;800&display=swap');
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  * { box-sizing: border-box; }
+  input[type=number]::-webkit-inner-spin-button { opacity: 1; }
+  select { appearance: auto; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useMemo } = React;
+
+
+// ── Data ──────────────────────────────────────────────────────
+const FLUIDS = [
+  { id: "ns", name: "生理食塩水", alias: "0.9% NaCl", Na: 154, K: 0, Cl: 154, Ca: 0, Mg: 0, lactate: 0, acetate: 0, glucose: 0, kcalPerL: 0, category: "細胞外液" },
+  { id: "lr", name: "乳酸リンゲル液", alias: "ラクテック", Na: 130, K: 4, Cl: 109, Ca: 3, Mg: 0, lactate: 28, acetate: 0, glucose: 0, kcalPerL: 0, category: "細胞外液" },
+  { id: "sol1", name: "ソルデム1", alias: "1号液（開始液）", Na: 90, K: 0, Cl: 70, Ca: 0, Mg: 0, lactate: 20, acetate: 0, glucose: 26, kcalPerL: 104, category: "維持液" },
+  { id: "sol3a", name: "ソルデム3A", alias: "3号液（維持液）", Na: 35, K: 20, Cl: 35, Ca: 0, Mg: 0, lactate: 20, acetate: 0, glucose: 43, kcalPerL: 172, category: "維持液" },
+  { id: "kn3b", name: "KN3号輸液", alias: "3号液（維持液）", Na: 50, K: 20, Cl: 50, Ca: 0, Mg: 0, lactate: 20, acetate: 0, glucose: 27, kcalPerL: 108, category: "維持液" },
+  { id: "d5w", name: "5%ブドウ糖液", alias: "D5W", Na: 0, K: 0, Cl: 0, Ca: 0, Mg: 0, lactate: 0, acetate: 0, glucose: 50, kcalPerL: 200, category: "糖液" },
+  { id: "bf", name: "ビーフリード", alias: "PPN用（アミノ酸30g/L含有）", Na: 35, K: 20, Cl: 35, Ca: 5, Mg: 5, lactate: 20, acetate: 16, glucose: 75, kcalPerL: 420, category: "末梢静脈栄養" },
+  { id: "ene1", name: "エルネオパNF1号", alias: "TPN（アミノ酸20g/L含有）", Na: 50, K: 22, Cl: 50, Ca: 4, Mg: 4, lactate: 0, acetate: 12, glucose: 120, kcalPerL: 560, category: "中心静脈栄養" },
+  { id: "ene2", name: "エルネオパNF2号", alias: "TPN（アミノ酸30g/L含有）", Na: 50, K: 27, Cl: 50, Ca: 5, Mg: 5, lactate: 0, acetate: 15, glucose: 175, kcalPerL: 820, category: "中心静脈栄養" },
+];
+
+const ELECTROLYTE_INFO = {
+  Na: { name: "ナトリウム", unit: "mEq/L", normal: "135–145", color: "#2563eb", desc: "細胞外液量・浸透圧の主な規定因子" },
+  K: { name: "カリウム", unit: "mEq/L", normal: "3.5–5.0", color: "#dc2626", desc: "心機能・神経筋機能に直結。異常値は致死的不整脈のリスク" },
+  Cl: { name: "クロール", unit: "mEq/L", normal: "98–106", color: "#059669", desc: "酸塩基平衡に関与。大量生食投与で高Cl性代謝性アシドーシス" },
+  Ca: { name: "カルシウム", unit: "mEq/L", normal: "4.3–5.1(イオン化)", color: "#d97706", desc: "筋収縮・凝固系に関与" },
+  Mg: { name: "マグネシウム", unit: "mEq/L", normal: "1.8–2.4", color: "#7c3aed", desc: "低Mg血症はK補正抵抗性の原因。見落とされやすい" },
+};
+
+const CASES = [
+  {
+    id: 1,
+    title: "術後1日目の水電解質管理",
+    difficulty: "基礎",
+    patient: "68歳男性、大腸切除術後1日目。体重60kg。絶飲食中。",
+    labs: { Na: 138, K: 3.4, Cl: 102, BUN: 18, Cr: 0.9 },
+    vitals: "BP 128/76, HR 78, BT 37.2℃, 尿量 1,200mL/日",
+    currentOrder: "ソルデム3A 1,000mL × 2本/日（80mL/h）",
+    question: "現在の輸液処方について、電解質の観点からどのような点に注意が必要ですか？最も適切な評価を選んでください。",
+    options: [
+      { id: "a", text: "Na投与量が不足しており、生理食塩水への変更が必要", correct: false, explanation: "術後は抗利尿ホルモン（ADH）の分泌が亢進しやすく、Na負荷が過剰になるとむしろ希釈性低Na血症のリスクがあります。現在のNa値は正常範囲内であり、過剰なNa投与は推奨されません。" },
+      { id: "b", text: "K 3.4は正常下限であり、術後のK低下に注意して経過観察が妥当", correct: true, explanation: "K 3.4 mEq/Lは正常下限です。術後はストレス反応・絶飲食・尿中排泄などによりK低下が進行しやすい状態です。ソルデム3AはK 20mEq/Lを含み1日40mEqのK投与ですが、尿量1,200mL/日なら腎排泄も考慮して、翌日の採血でK推移を確認する方針が適切です。" },
+      { id: "c", text: "Cl 102は正常なので電解質管理は問題なし", correct: false, explanation: "Cl値だけでなく、K・Naの推移や酸塩基平衡も含めた総合的な評価が必要です。Cl単独の正常値をもって「問題なし」とする評価は不十分です。" },
+      { id: "d", text: "水分投与量が多すぎるため直ちに減量すべき", correct: false, explanation: "体重60kgの成人の維持水分量は約1,500〜2,000mL/日程度です。尿量1,200mL/日が確保されており、2,000mL/日の投与量は概ね妥当な範囲です。" },
+    ],
+    keyPoint: "術後のK管理は管理栄養士として特に重要です。低K血症は腸管運動低下にもつながるため、経口摂取再開のタイミングにも影響します。輸液中のK含有量と1日投与量を常に把握しましょう。",
+  },
+  {
+    id: 2,
+    title: "高齢者の脱水と電解質異常",
+    difficulty: "基礎",
+    patient: "82歳女性、体重42kg。食欲低下・経口摂取不良で入院。認知機能軽度低下あり。",
+    labs: { Na: 128, K: 3.1, Cl: 92, BUN: 32, Cr: 1.1 },
+    vitals: "BP 102/64, HR 92, BT 36.4℃, 尿量 600mL/日",
+    currentOrder: "まだ輸液指示なし。担当医から管理栄養士へ栄養管理について相談あり。",
+    question: "この患者の電解質異常について、最も重要な初期評価はどれですか？",
+    options: [
+      { id: "a", text: "低Na血症のため3%高張食塩水を直ちに提案する", correct: false, explanation: "Na 128 mEq/Lは確かに低値ですが、急速なNa補正はODS（浸透圧性脱髄症候群）のリスクがあり危険です。補正速度は通常24時間で8〜10mEq/L以内が推奨されます。また、この症例は脱水による低Naの可能性が高く、まずは細胞外液の補充が優先されます。" },
+      { id: "b", text: "経口摂取不良による脱水が背景にあり、低Na・低K・BUN/Cr比上昇の所見は脱水として矛盾しない", correct: true, explanation: "BUN/Cr比≒29（>20）は腎前性（脱水）を示唆します。経口摂取不良による水分・電解質の摂取低下が根本原因と考えられます。低Na・低Kともに、まずは適切な輸液（細胞外液補充から開始）で循環血液量を回復させつつ、早期の経口・経腸栄養の再開を検討します。" },
+      { id: "c", text: "低K血症があるのでKを大量に補正する", correct: false, explanation: "K補正は重要ですが、投与速度には厳密な制限があります（一般に20mEq/h以下、末梢では40mEq/L以下の濃度）。急速なK投与は致死的不整脈の原因になります。段階的な補正が必要です。" },
+      { id: "d", text: "5%ブドウ糖液で水分補給を最優先にする", correct: false, explanation: "5%ブドウ糖液は自由水として分布するため、低Na血症をさらに悪化させるリスクがあります。脱水を伴う低Na血症では、まず等張液（細胞外液補充液）が選択されます。" },
+    ],
+    keyPoint: "高齢者の低Na・低K血症は経口摂取不良と脱水が原因であることが多く、管理栄養士として食事・栄養面からの介入を医師と協働して進めることが大切です。BUN/Cr比は脱水の簡便な指標として覚えておきましょう。",
+  },
+  {
+    id: 3,
+    title: "TPN管理中の電解質モニタリング",
+    difficulty: "応用",
+    patient: "55歳男性、体重65kg。小腸広範囲切除後でTPNを施行中（2週間経過）。",
+    labs: { Na: 141, K: 3.8, Cl: 104, Mg: 1.4, P: 1.8 },
+    vitals: "BP 122/70, HR 72, BT 36.8℃, 尿量 1,500mL/日",
+    currentOrder: "エルネオパNF2号 1,000mL + KCl 10mEq/日",
+    question: "TPN管理中の電解質について、最も注意すべき所見はどれですか？",
+    options: [
+      { id: "a", text: "Na 141は正常範囲であり、電解質管理は良好", correct: false, explanation: "Naだけで全体を評価することはできません。TPN長期管理では微量元素やMg・Pなど、通常の電解質パネルに含まれない項目にも注意が必要です。" },
+      { id: "b", text: "Mg 1.4 mEq/Lの低Mg血症を見逃さないことが重要", correct: true, explanation: "Mg 1.4 mEq/Lは基準値（1.8〜2.4）を下回っています。TPN長期管理では、Mgの補充が不十分になりやすく、低Mg血症はK補正への抵抗性や不整脈の原因になります。また、P 1.8 mg/dLも低値傾向であり、refeeding syndromeの遷延も考慮します。管理栄養士はこうした微量栄養素のモニタリングを提案する役割を担います。" },
+      { id: "c", text: "K 3.8は問題ないのでKCl追加は中止を提案する", correct: false, explanation: "K 3.8は正常範囲ですが、これはKCl 10mEqを追加投与している結果である可能性があります。中止すればK低下のリスクがあり、安易な中止は推奨されません。" },
+      { id: "d", text: "TPN2週間目なので特に新たな対応は不要", correct: false, explanation: "TPN長期管理では、むしろ経過とともにMg・P・Zn・Mnなど微量元素の欠乏リスクが増加します。定期的なモニタリングと必要に応じた補充の提案が管理栄養士の重要な役割です。" },
+    ],
+    keyPoint: "TPN管理では「Na・K・Clは正常」でも安心できません。Mg・P・微量元素は見落とされやすく、管理栄養士がモニタリングを提案することで患者安全に大きく貢献できます。",
+  },
+  {
+    id: 4,
+    title: "利尿薬使用中の電解質異常",
+    difficulty: "基礎",
+    patient: "78歳女性、体重50kg。慢性心不全でフロセミド40mg/日を内服中。食欲低下で入院、食事摂取量は3割程度。",
+    labs: { Na: 136, K: 3.0, Cl: 92, Mg: 1.5 },
+    vitals: "BP 118/72, HR 82, BT 36.6℃, 尿量 1,800mL/日",
+    currentOrder: "ソルデム3A 500mL × 2本/日",
+    question: "この患者の電解質管理について、管理栄養士として最も重要な評価はどれですか？",
+    options: [
+      { id: "a", text: "K 3.0は低値なので、まずKCL点滴で補正しK正常化を確認してから食事指導を検討する", correct: false, explanation: "K補正自体は必要ですが、「K点滴で正常化してから食事指導」という順序づけが問題です。この患者ではMg 1.5mEq/Lと低Mg血症が併存しており、低Mg血症はK補正への抵抗性（refractory hypokalemia）の原因になります。Mg補正なしにKだけ補正しても効果が不十分な可能性があります。また、利尿薬が継続される限りK・Mg喪失は続くため、点滴だけでなく食事からの持続的な補充を並行して行う必要があります。" },
+      { id: "b", text: "低K血症と低Mg血症が併存しており、Mg補正なしにはK補正が困難になる可能性がある。食事からのK・Mg摂取評価と補充提案が重要", correct: true, explanation: "ループ利尿薬はK・Mgを同時に尿中へ排泄します。低Mg血症はK補正への抵抗性（refractory hypokalemia）の原因となるため、Mgの同時補正が不可欠です。管理栄養士として、食事摂取量が3割であることを踏まえ、K・Mgを含む食品（果物、緑黄色野菜、海藻類など）の摂取状況を評価し、食事内容の調整や経口補助食品の提案を行うことが求められます。" },
+      { id: "c", text: "ソルデム3AにはK 20mEq/Lが含まれており、1日2本で40mEqのKが補充されるため、輸液管理で十分に対応できている", correct: false, explanation: "一見もっともらしい計算ですが、2つの問題があります。第一に、ループ利尿薬による尿中K排泄は1日40mEqを超えることも多く、輸液からの補充だけでは不足する可能性があります。第二に、Mg 1.5mEq/Lの低Mg血症が見落とされています。ソルデム3AにはMgが含まれておらず、Mg補正なしにはK補正効果が減弱します。輸液中の電解質含有量を計算する力は重要ですが、それだけで「十分」と判断するのは不十分です。" },
+      { id: "d", text: "心不全患者なので水分・Na制限の徹底が最優先であり、K・Mg対策より塩分制限の食事指導を提案すべき", correct: false, explanation: "心不全患者における水分・Na制限は確かに重要な栄養管理ですが、この患者の現在の最大リスクはK 3.0mEq/Lの低K血症です。心不全患者の低K血症はジギタリス中毒リスクの増大や致死的不整脈の原因となるため、緊急性が高い問題です。塩分制限「だけ」に注目してK・Mgの異常を見落とすのは危険です。複数の問題を同時に評価する視点が必要です。" },
+    ],
+    keyPoint: "ループ利尿薬によるK・Mgの同時喪失は頻出パターンです。低Mg血症はK補正の抵抗因子となる点は必ず覚えましょう。管理栄養士として、食事摂取量と食事内容の両面からK・Mg摂取を評価・改善提案できる力が求められます。",
+  },
+  {
+    id: 5,
+    title: "Refeeding syndrome のリスク管理",
+    difficulty: "基礎",
+    patient: "62歳男性、体重41kg、身長164cm（BMI 15.2）。アルコール依存症の背景あり、2週間以上ほぼ食事摂取なしで救急搬送。入院翌日、栄養療法の開始が検討されている。",
+    labs: { Na: 133, K: 3.3, Cl: 96, Mg: 1.6, P: 2.0 },
+    vitals: "BP 106/62, HR 88, BT 36.2℃, 尿量 800mL/日",
+    currentOrder: "ラクテック 500mL × 2本/日で水分管理中。栄養療法はまだ開始されていない。",
+    question: "栄養再開にあたり、管理栄養士として最も重要な提案はどれですか？",
+    options: [
+      { id: "a", text: "ガイドラインでは早期栄養介入が推奨されている。重度低栄養による異化亢進を抑えるため、速やかに20〜25kcal/kg/日を投与して栄養状態を回復させるべき", correct: false, explanation: "「早期栄養介入」と「高エネルギー投与」を混同しやすいポイントです。確かに栄養療法の早期開始は重要ですが、開始エネルギー量は別問題です。重度低栄養患者への急速なエネルギー投与はrefeeding syndromeの最大リスク因子です。インスリン分泌急増に伴いP・K・Mgが細胞内へ急速に移行し、致死的な低P血症・心不全・不整脈を引き起こします。「早期に開始する」ことと「少量から慎重に開始する」ことは両立します。" },
+      { id: "b", text: "Refeeding syndromeの高リスク患者であり、10kcal/kg/日（約400kcal/日）から開始し、栄養開始前にP・K・Mg・チアミンの補充を行い、電解質を毎日モニタリングしながら4〜7日かけて段階的に増量する", correct: true, explanation: "この患者はNICEガイドラインのrefeeding高リスク基準（BMI<16、2週間以上の絶食、アルコール依存症）を複数満たします。NICEガイドラインでは高リスク患者には10kcal/kg/日からの開始を推奨しています。特にチアミン（ビタミンB1）は糖代謝に必須であり、欠乏状態で糖負荷を行うとウェルニッケ脳症のリスクがあるため、栄養開始前の補充が不可欠です。P・K・Mgは栄養再開後に急速に低下するため毎日のモニタリングが必要です。" },
+      { id: "c", text: "P・K・Mgを含む検査値には現時点で大きな異常がないため、通常の栄養投与プロトコルで開始し、電解質異常が出現した時点で対応すればよい", correct: false, explanation: "「現時点で正常範囲内だから問題ない」と判断するのは、refeeding syndromeの病態理解として不十分です。P 2.0mg/dLは正常下限付近ですが、栄養再開後に糖負荷によるインスリン分泌でPが細胞内へ急速に取り込まれるため、栄養開始後にさらに大きく低下します。「異常が出てから対応」では致死的不整脈や心停止に間に合いません。リスクの高い患者では予防的対応が原則です。" },
+      { id: "d", text: "患者の自律性を尊重し、食欲に応じた経口摂取を促しながら摂取量をモニタリングすれば、体が必要とする量を自然に調節できる", correct: false, explanation: "患者中心のアプローチは重要な理念ですが、refeeding syndromeのリスク管理においては当てはまりません。長期飢餓後の患者は空腹感から予想以上に摂取することがあり、自由摂取ではエネルギー投与量を管理できません。また、アルコール依存症の背景から、代謝・栄養面での判断を患者任せにすることは安全上問題があります。管理栄養士がエネルギー量を設計し、段階的増量計画を立てることが安全な栄養再開の鍵です。" },
+    ],
+    keyPoint: "Refeeding syndromeのリスク評価は管理栄養士の重要な役割です。BMI・絶食期間・基礎疾患からリスクを判定し、開始エネルギー量を設計する力を身につけましょう。NICEガイドライン（2006）の高リスク基準と開始量10kcal/kg/日は基本知識として必須です。",
+  },
+  {
+    id: 6,
+    title: "大量生食投与後の高Cl性代謝性アシドーシス",
+    difficulty: "応用",
+    patient: "58歳男性、体重70kg。腹腔鏡下大腸切除術後2日目。術中〜術後に生理食塩水が計4,000mL投与された。",
+    labs: { Na: 142, K: 4.0, Cl: 116, BUN: 16, Cr: 0.8 },
+    vitals: "BP 124/74, HR 76, BT 37.0℃, 尿量 1,400mL/日, 血液ガス: pH 7.28, HCO₃⁻ 18mEq/L, AG 8",
+    currentOrder: "生理食塩水 500mL × 2本/日 + ソルデム3A 500mL × 1本/日",
+    question: "この患者の酸塩基平衡異常について、最も適切な評価はどれですか？",
+    options: [
+      { id: "a", text: "AG正常の代謝性アシドーシスであり、大量生理食塩水投与によるCl過剰負荷が原因と考えられる。Cl負荷の少ない輸液への切り替え検討を提案すべき", correct: true, explanation: "AG 8（正常範囲）で代謝性アシドーシス（pH 7.28, HCO₃⁻ 18）、Cl 116mEq/L（高値）は、典型的な高Cl性代謝性アシドーシスです。生理食塩水のCl濃度は154mEq/Lで、体液のCl（98〜106mEq/L）を大きく上回ります。4,000mLの投与で大量のClが負荷され、HCO₃⁻が相対的に低下しアシドーシスを来しています。乳酸リンゲル液や酢酸リンゲル液はClが109mEq/L程度で、アルカリ化剤（乳酸・酢酸）を含むため、切り替えにより改善が期待できます。管理栄養士として輸液由来のCl負荷量を計算し、チームに情報提供することが重要です。" },
+      { id: "b", text: "術後2日目のアシドーシスは手術侵襲に伴う代謝性変化であり、全身状態の回復に伴い自然に改善が見込まれるため、現在の輸液を継続してよい", correct: false, explanation: "術後のアシドーシスを「手術侵襲のため」と一括りにするのは不十分な評価です。術後の代謝性アシドーシスにも、乳酸蓄積（AG開大型）や大量輸液によるCl過剰（AG正常型）など原因によって対応が異なります。この症例ではAG 8と正常であり、Cl 116mEq/Lの高値から高Cl性アシドーシスが最も疑われます。原因が輸液の選択にあるなら、「自然回復を待つ」のではなく原因除去（輸液変更）が合理的です。" },
+      { id: "c", text: "Na 142, K 4.0と主要電解質は正常範囲であり、pHの低下は呼吸性代償により改善が見込まれるため、まず経過観察が妥当", correct: false, explanation: "2つの誤りがあります。第一に、Na・Kが正常でもClの異常やpHの異常は見落とせません。Cl 116mEq/Lは明確な高値です。第二に、pH 7.28の代謝性アシドーシスに対する呼吸性代償は「HCO₃⁻低下→CO₂排出増加→pH上昇」ですが、代償には限界があり、原因が持続する限り（生食投与が継続される限り）根本的改善は困難です。代償機序を過信して原因検索を怠るのは危険です。" },
+      { id: "d", text: "pH 7.28のアシドーシス補正にはメイロン（NaHCO₃）投与が最も効果的であり、輸液の種類変更よりも優先すべき", correct: false, explanation: "メイロン（NaHCO₃）投与は重篤なアシドーシス（一般にpH<7.1程度）の緊急対応として用いられますが、pH 7.28の高Cl性アシドーシスでは通常第一選択になりません。メイロンは大量のNaを含み（1mEq/mLのNa）、容量負荷や反跳性アルカローシスのリスクがあります。このケースでは原因（Cl過剰負荷）の除去、すなわち輸液の種類変更が根本的な対応です。" },
+    ],
+    keyPoint: "生理食塩水は「生理的」という名前ですが、Cl 154mEq/Lは体液より高濃度です。大量投与時のCl負荷量を計算できるようになりましょう（例：生食4L → Cl 616mEq投与）。AG正常の代謝性アシドーシスを見たら「Cl過剰？」と考える習慣が大切です。",
+  },
+  {
+    id: 7,
+    title: "経腸栄養中の自由水不足と高Na血症",
+    difficulty: "応用",
+    patient: "85歳女性、体重38kg。脳梗塞後の嚥下障害で経鼻胃管から経腸栄養剤（1kcal/mL）1,200mL/日を投与中（3週間経過）。数日前から意識レベルがやや低下。",
+    labs: { Na: 152, K: 3.8, Cl: 112, BUN: 35, Cr: 0.8 },
+    vitals: "BP 108/66, HR 90, BT 37.3℃, 尿量 800mL/日",
+    currentOrder: "経腸栄養剤 1,200mL/日（1,200kcal）。白湯フラッシュなし。輸液なし。",
+    question: "高Na血症の原因と対応について、最も適切な評価はどれですか？",
+    options: [
+      { id: "a", text: "経腸栄養剤1,200mLは十分な水分量であり、高Na血症の原因は腎からのNa排泄低下の可能性が高い。まず腎機能の精査を優先すべき", correct: false, explanation: "「1,200mLは十分」と感じてしまいがちですが、1kcal/mL製剤の水分含有量は約80〜85%（約960〜1,020mL）です。体重38kgの高齢者の必要水分量は概算で1,100〜1,500mL/日であり、さらに微熱による不感蒸泄増加を加味すると、明らかに自由水が不足しています。またCr 0.8と腎機能は保たれており、BUN/Cr比≒44の高値は腎前性（脱水）を示唆しています。「栄養剤の量＝水分量」と考えてしまうのは、経腸栄養管理でよくある誤りです。" },
+      { id: "b", text: "経腸栄養剤の水分含有量は約80〜85%であり、不感蒸泄（特に微熱時に増加）を考慮すると自由水が不足している。白湯フラッシュの追加や5%ブドウ糖液の併用を提案すべき", correct: true, explanation: "1kcal/mL製剤1,200mLの水分含有量は約960〜1,020mL程度です。体重38kgの高齢者の必要水分量は概算で1,100〜1,500mL/日であり、微熱による不感蒸泄増加（100〜200mL/日程度）も加味すると、明らかに自由水が不足しています。BUN/Cr比≒44と高値であることも脱水を支持します。経鼻胃管からの白湯フラッシュ（200〜400mL/日程度）の追加が最も簡便な対応です。経管での補充が困難な場合は5%ブドウ糖液の点滴も選択肢となります。Na補正速度は24時間で10〜12mEq/L以内に留めます。" },
+      { id: "c", text: "経腸栄養剤に含まれるたんぱく質の代謝産物としてNa負荷が生じている可能性がある。たんぱく質含有量の低い栄養剤への変更を検討すべき", correct: false, explanation: "一般的な経腸栄養剤のNa含有量は高Na血症を来すほど多くありません。また、たんぱく質代謝とNa負荷を直結させる考え方は病態として正確ではありません。この症例の高Na血症の主因は「Na過剰」ではなく「自由水の相対的不足」です。高Na血症をNa過剰と短絡的に結びつけず、水分バランスから考える視点が重要です。" },
+      { id: "d", text: "意識レベル低下は脳梗塞の進行・再発を示唆する可能性が高く、電解質補正よりも頭部画像検査による神経学的評価を最優先すべき", correct: false, explanation: "脳梗塞の既往がある患者での意識変容に対し、神経学的評価を考慮すること自体は臨床的に妥当な思考です。しかし、Na 152mEq/Lの高Na血症は意識障害の十分な原因となり得ます。高Na血症による脳細胞の脱水は、見かけ上脳血管障害と類似した症状を呈することがあります。採血結果で明らかな電解質異常がある場合は、まずその補正を行うことが優先されます。" },
+    ],
+    keyPoint: "経腸栄養管理では「水分は足りているか？」を常に意識しましょう。栄養剤の水分含有量（約80〜85%）、不感蒸泄（特に発熱時の増加）、尿量を考慮した水分バランスの評価は管理栄養士の重要な業務です。白湯フラッシュの提案は管理栄養士が率先して行える介入です。",
+  },
+  {
+    id: 8,
+    title: "重症患者における段階的TPN栄養設計",
+    difficulty: "応用",
+    patient: "52歳男性、体重65kg、身長170cm。汎発性腹膜炎で緊急開腹手術施行。術後ICU管理中、人工呼吸器装着。術後イレウス遷延で経腸栄養の見込みなし。術後3日目、担当医からTPN設計の相談あり。",
+    labs: { Na: 139, K: 3.6, Cl: 104, Mg: 1.8, P: 2.8 },
+    vitals: "BP 110/68（NA 0.05γ）, HR 96, BT 38.2℃, 尿量 1,400mL/日, 血糖 168mg/dL, CRP 18.5, Alb 2.3",
+    currentOrder: "ラクテック 1,500mL/日 + 5%ブドウ糖液 500mL/日（水分・電解質管理のみ）",
+    question: "術後3日目からのTPN栄養設計について、最も適切な方針はどれですか？",
+    options: [
+      { id: "a", text: "J-CCNG2024では初期エネルギーを意図的に少なくしないことが推奨されている。異化亢進による筋蛋白崩壊を最小限にするため、速やかに目標エネルギー量（25kcal/kg/日=1,625kcal）へ到達させるべき", correct: false, explanation: "J-CCNG2024の「意図的に少なくしない（2B）」を「最初から目標量を投与せよ」と解釈するのは誤りです。同ガイドラインはBQとして消費エネルギーの60〜70%程度からの開始を提案しており、ESPENも同様に<70%からの開始を推奨しています。これは「不必要に絞りすぎるな」という意味であり、「最初からフル投与せよ」という意味ではありません。ガイドラインの推奨度（弱い推奨）と補足説明（BQ）を併せて読み解く力が重要です。特にこの患者は血糖168mg/dLと耐糖能低下があり、急速な糖負荷はoverfeedingの害を招きます。" },
+      { id: "b", text: "エルネオパNF1号 1,000mL/日（約560kcal）から開始し、血糖・電解質・TGをモニタリングしながら代謝応答を確認して段階的にNF2号へ移行。目標20〜25kcal/kg/日を3〜7日かけて目指す。たんぱく質は1.2g/kg/日以上を目標とし、不足分はアミノ酸製剤で補う", correct: true, explanation: "J-CCNG2024では、初期エネルギー量を意図的に少なくしないことを弱く推奨（2B）しつつ、消費エネルギーの60〜70%程度から開始することを提案しています。ESPENガイドライン（2023）でも急性期早期は目標の70%以下からの開始を推奨しています。NF1号は糖濃度がNF2号より低く、耐糖能評価の開始液として適しています。増量は「○日おきに増やす」という固定スケジュールではなく、血糖の安定（目標180mg/dL以下）、P・K・Mgの低下がないこと、TG上昇がないことを確認してから次段階に進みます。たんぱく質はJ-CCNG2024で>1.2g/kg/日の投与が弱く推奨（2D）されていますが、>2.0g/kg/日は推奨されていません。" },
+      { id: "c", text: "血糖168mg/dLはインスリン抵抗性を反映している。糖質による血糖上昇を回避するため、まずアミノ酸製剤（1.5g/kg/日）を中心に栄養設計し、血糖が安定してから糖質を段階的に追加する方が安全", correct: false, explanation: "アミノ酸（たんぱく質）の早期投与は重要ですが、「糖質を後回しにしてアミノ酸から開始」という戦略には問題があります。糖質は中枢神経の主要なエネルギー基質であり、創傷治癒にも必須です。糖質不足の状態でアミノ酸を投与すると、アミノ酸が糖新生の基質として消費され、本来の目的であるたんぱく質合成に利用されにくくなります（NPC/N比の観点）。糖質の投与速度管理（最大4〜5mg/kg/分）とインスリン併用で血糖をコントロールしながら、糖質とアミノ酸を同時に投与するのが標準的です。" },
+      { id: "d", text: "CRP 18.5の高度炎症期は代謝が極めて不安定であり、栄養投与はむしろ有害になりうる。炎症鎮静後（CRP低下後）に本格的な栄養設計を開始すべき", correct: false, explanation: "「炎症が落ち着くまで栄養を控える」という考え方は、かつての臨床では見られましたが、現在のガイドラインとは異なります。J-CCNG2024やESPENでは、急性期早期からの栄養療法開始を推奨しています。確かに急性期は代謝が不安定ですが、それは「栄養を与えない」理由ではなく、「慎重に少量から開始し、モニタリングしながら増量する」理由です。栄養投与の遅延は筋たんぱく崩壊を助長し、ICU-AWやPICSの一因となります。" },
+    ],
+    keyPoint: "【ガイドラインを臨床に持ち込む】J-CCNG2024は「初期エネルギーを意図的に少なくしない」（2B）と推奨する一方、BQとして消費エネルギーの60〜70%からの開始を提案しています。ESPENも同様に<70%からの開始を推奨。これは「少なくしすぎない」かつ「多すぎない」バランスを代謝モニタリングで実現せよという意味です。増量は固定スケジュールではなく、代謝パラメータ（血糖・P・K・Mg・TG）の安定を確認してから行います。管理栄養士はこの「モニタリングありきの段階的設計」を主体的に担う存在です。",
+  },
+];
+
+const CATEGORIES = [...new Set(FLUIDS.map(f => f.category))];
+const CAT_COLORS = {
+  "細胞外液": "#2563eb",
+  "維持液": "#059669",
+  "糖液": "#d97706",
+  "末梢静脈栄養": "#7c3aed",
+  "中心静脈栄養": "#dc2626",
+};
+
+// ── Components ────────────────────────────────────────────────
+
+function BarChart({ value, max, color }) {
+  const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+      <div style={{ flex: 1, height: 16, background: "var(--bar-bg)", borderRadius: 8, overflow: "hidden", minWidth: 40 }}>
+        <div style={{ height: "100%", width: `${pct}%`, background: color, borderRadius: 8, transition: "width 0.5s cubic-bezier(.4,0,.2,1)" }} />
+      </div>
+      <span style={{ fontSize: 13, fontWeight: 600, color, minWidth: 36, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{value}</span>
+    </div>
+  );
+}
+
+function Badge({ children, color }) {
+  return (
+    <span style={{
+      display: "inline-block", fontSize: 11, fontWeight: 700, letterSpacing: 0.5,
+      padding: "2px 10px", borderRadius: 20, background: color + "18", color, border: `1px solid ${color}44`,
+    }}>{children}</span>
+  );
+}
+
+// ── Tab: Reference ────────────────────────────────────────────
+function ReferenceTab() {
+  const [selected, setSelected] = useState(null);
+  const [filterCat, setFilterCat] = useState("すべて");
+  const filtered = filterCat === "すべて" ? FLUIDS : FLUIDS.filter(f => f.category === filterCat);
+  const detail = selected ? FLUIDS.find(f => f.id === selected) : null;
+  const maxEl = 160;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {["すべて", ...CATEGORIES].map(c => (
+          <button key={c} onClick={() => setFilterCat(c)} style={{
+            padding: "5px 14px", borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: "pointer",
+            border: filterCat === c ? "2px solid var(--accent)" : "1.5px solid var(--border)",
+            background: filterCat === c ? "var(--accent)" : "transparent",
+            color: filterCat === c ? "#fff" : "var(--text2)",
+            transition: "all 0.2s",
+          }}>{c}</button>
+        ))}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 10 }}>
+        {filtered.map(f => (
+          <button key={f.id} onClick={() => setSelected(f.id === selected ? null : f.id)} style={{
+            cursor: "pointer", textAlign: "left", padding: 14, borderRadius: 12,
+            background: f.id === selected ? "var(--card-active)" : "var(--card)",
+            border: f.id === selected ? "2px solid var(--accent)" : "1.5px solid var(--border)",
+            boxShadow: f.id === selected ? "0 2px 12px var(--shadow)" : "none",
+            transition: "all 0.2s",
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+              <span style={{ fontWeight: 700, fontSize: 14, color: "var(--text1)" }}>{f.name}</span>
+              <Badge color={CAT_COLORS[f.category]}>{f.category}</Badge>
+            </div>
+            <div style={{ fontSize: 12, color: "var(--text3)", marginBottom: 8 }}>{f.alias}</div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px", fontSize: 12 }}>
+              <span style={{ color: "var(--text2)" }}>Na <strong style={{ color: ELECTROLYTE_INFO.Na.color }}>{f.Na}</strong></span>
+              <span style={{ color: "var(--text2)" }}>K <strong style={{ color: ELECTROLYTE_INFO.K.color }}>{f.K}</strong></span>
+              <span style={{ color: "var(--text2)" }}>Cl <strong style={{ color: ELECTROLYTE_INFO.Cl.color }}>{f.Cl}</strong></span>
+              <span style={{ color: "var(--text2)" }}>Glc <strong>{f.glucose}</strong>g/L</span>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {detail && (
+        <div style={{ padding: 20, borderRadius: 14, background: "var(--card)", border: "1.5px solid var(--border)", animation: "fadeIn 0.3s" }}>
+          <h3 style={{ margin: "0 0 4px", fontSize: 17, color: "var(--text1)" }}>{detail.name}</h3>
+          <p style={{ margin: "0 0 16px", fontSize: 13, color: "var(--text3)" }}>{detail.alias} ｜ {detail.kcalPerL} kcal/L</p>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {Object.entries(ELECTROLYTE_INFO).map(([key, info]) => (
+              <div key={key} style={{ display: "grid", gridTemplateColumns: "80px 1fr", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: info.color }}>{info.name}</span>
+                <BarChart value={detail[key]} max={maxEl} color={info.color} />
+              </div>
+            ))}
+          </div>
+          <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: "var(--tip-bg)", fontSize: 12, color: "var(--text2)", lineHeight: 1.6 }}>
+            💡 <strong>学習ポイント:</strong> この輸液を1,000mL投与した場合、Na {detail.Na}mEq, K {detail.K}mEq, Cl {detail.Cl}mEq が投与されます。
+            {detail.kcalPerL > 0 && ` エネルギーは${detail.kcalPerL}kcalです。`}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Tab: Simulator ────────────────────────────────────────────
+function SimulatorTab() {
+  const [orders, setOrders] = useState([{ fluidId: "sol3a", volumeMl: 1000 }]);
+
+  const addOrder = () => { if (orders.length < 4) setOrders([...orders, { fluidId: "ns", volumeMl: 500 }]); };
+  const removeOrder = (i) => { if (orders.length > 1) setOrders(orders.filter((_, idx) => idx !== i)); };
+  const updateOrder = (i, field, val) => { const o = [...orders]; o[i] = { ...o[i], [field]: val }; setOrders(o); };
+
+  const totals = useMemo(() => {
+    const t = { Na: 0, K: 0, Cl: 0, Ca: 0, Mg: 0, glucose: 0, kcal: 0, water: 0 };
+    orders.forEach(o => {
+      const f = FLUIDS.find(fl => fl.id === o.fluidId);
+      if (!f) return;
+      const ratio = o.volumeMl / 1000;
+      t.Na += f.Na * ratio; t.K += f.K * ratio; t.Cl += f.Cl * ratio;
+      t.Ca += f.Ca * ratio; t.Mg += f.Mg * ratio;
+      t.glucose += f.glucose * ratio; t.kcal += f.kcalPerL * ratio; t.water += o.volumeMl;
+    });
+    return t;
+  }, [orders]);
+
+  const kWarn = totals.K > 60;
+  const naWarn = totals.Na > 200;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <p style={{ margin: 0, fontSize: 13, color: "var(--text3)", lineHeight: 1.5 }}>
+        輸液製剤と投与量を設定すると、1日の電解質・エネルギー投与量を自動計算します。
+      </p>
+      {orders.map((o, i) => {
+        const fluid = FLUIDS.find(f => f.id === o.fluidId);
+        return (
+          <div key={i} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: 14, borderRadius: 12, background: "var(--card)", border: "1.5px solid var(--border)" }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "var(--accent)", minWidth: 20 }}>#{i + 1}</span>
+            <select value={o.fluidId} onChange={e => updateOrder(i, "fluidId", e.target.value)} style={{
+              flex: "1 1 180px", padding: "8px 12px", borderRadius: 8, fontSize: 13, fontWeight: 600,
+              border: "1.5px solid var(--border)", background: "var(--input-bg)", color: "var(--text1)",
+            }}>
+              {FLUIDS.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <input type="range" min={100} max={2000} step={50} value={o.volumeMl} onChange={e => updateOrder(i, "volumeMl", +e.target.value)}
+                style={{ width: 100, accentColor: "var(--accent)" }} />
+              <input type="number" min={0} max={3000} step={50} value={o.volumeMl} onChange={e => updateOrder(i, "volumeMl", +e.target.value)}
+                style={{ width: 64, padding: "6px 8px", borderRadius: 8, fontSize: 13, fontWeight: 700, textAlign: "center", border: "1.5px solid var(--border)", background: "var(--input-bg)", color: "var(--text1)" }} />
+              <span style={{ fontSize: 12, color: "var(--text3)" }}>mL</span>
+            </div>
+            {orders.length > 1 && (
+              <button onClick={() => removeOrder(i)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 18, color: "var(--text3)", padding: 4 }}>✕</button>
+            )}
+          </div>
+        );
+      })}
+      {orders.length < 4 && (
+        <button onClick={addOrder} style={{
+          padding: "10px", borderRadius: 10, border: "1.5px dashed var(--border)", background: "transparent",
+          color: "var(--accent)", fontWeight: 700, fontSize: 13, cursor: "pointer",
+        }}>＋ 輸液を追加</button>
+      )}
+
+      <div style={{ padding: 20, borderRadius: 14, background: "var(--card)", border: "1.5px solid var(--border)" }}>
+        <h3 style={{ margin: "0 0 14px", fontSize: 15, color: "var(--text1)" }}>📊 1日投与量サマリー</h3>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
+          {[
+            { label: "水分量", value: `${totals.water.toFixed(0)}`, unit: "mL", color: "#0ea5e9" },
+            { label: "エネルギー", value: `${totals.kcal.toFixed(0)}`, unit: "kcal", color: "#f59e0b" },
+            { label: "Na", value: `${totals.Na.toFixed(1)}`, unit: "mEq", color: ELECTROLYTE_INFO.Na.color, warn: naWarn },
+            { label: "K", value: `${totals.K.toFixed(1)}`, unit: "mEq", color: ELECTROLYTE_INFO.K.color, warn: kWarn },
+            { label: "Cl", value: `${totals.Cl.toFixed(1)}`, unit: "mEq", color: ELECTROLYTE_INFO.Cl.color },
+            { label: "ブドウ糖", value: `${totals.glucose.toFixed(1)}`, unit: "g", color: "#d97706" },
+          ].map(item => (
+            <div key={item.label} style={{
+              padding: 12, borderRadius: 10, background: item.color + "0c", border: `1.5px solid ${item.color}30`,
+              textAlign: "center",
+            }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text3)", marginBottom: 4 }}>{item.label}</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: item.color, fontVariantNumeric: "tabular-nums" }}>
+                {item.value}
+                {item.warn && <span style={{ fontSize: 14 }}> ⚠</span>}
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text3)" }}>{item.unit}</div>
+            </div>
+          ))}
+        </div>
+        {(kWarn || naWarn) && (
+          <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "#dc262618", border: "1px solid #dc262630", fontSize: 12, color: "#dc2626", lineHeight: 1.6 }}>
+            ⚠️ {kWarn && "K投与量が60mEq/日を超えています。投与速度に注意が必要です。"} {naWarn && "Na投与量が高値です。過剰なNa負荷に注意してください。"}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Tab: Case Study ───────────────────────────────────────────
+function CaseTab() {
+  const [caseIdx, setCaseIdx] = useState(0);
+  const [answered, setAnswered] = useState(null);
+  const cs = CASES[caseIdx];
+
+  const reset = (idx) => { setCaseIdx(idx); setAnswered(null); };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {CASES.map((c, i) => (
+          <button key={c.id} onClick={() => reset(i)} style={{
+            padding: "7px 16px", borderRadius: 10, fontSize: 12, fontWeight: 700, cursor: "pointer",
+            border: i === caseIdx ? "2px solid var(--accent)" : "1.5px solid var(--border)",
+            background: i === caseIdx ? "var(--accent)" : "transparent",
+            color: i === caseIdx ? "#fff" : "var(--text2)",
+            transition: "all 0.2s",
+          }}>症例 {c.id}：{c.difficulty}</button>
+        ))}
+      </div>
+
+      <div style={{ padding: 18, borderRadius: 14, background: "var(--card)", border: "1.5px solid var(--border)" }}>
+        <h3 style={{ margin: "0 0 6px", fontSize: 16, color: "var(--text1)" }}>{cs.title}</h3>
+        <div style={{ fontSize: 13, color: "var(--text2)", lineHeight: 1.7, marginBottom: 12 }}>
+          <p style={{ margin: "0 0 6px" }}><strong>患者情報:</strong> {cs.patient}</p>
+          <p style={{ margin: "0 0 6px" }}><strong>バイタル:</strong> {cs.vitals}</p>
+          <p style={{ margin: "0 0 6px" }}><strong>現在の指示:</strong> {cs.currentOrder}</p>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: 12, borderRadius: 10, background: "var(--tip-bg)", marginBottom: 14 }}>
+          {Object.entries(cs.labs).map(([k, v]) => {
+            const info = ELECTROLYTE_INFO[k];
+            const isLow = info && v < parseFloat(info.normal);
+            return (
+              <span key={k} style={{
+                padding: "4px 12px", borderRadius: 8, fontSize: 13, fontWeight: 700,
+                background: isLow ? "#dc262618" : "var(--card)",
+                color: isLow ? "#dc2626" : "var(--text1)",
+                border: isLow ? "1px solid #dc262640" : "1px solid var(--border)",
+              }}>{k}: {v} {info ? info.unit : "mg/dL"} {isLow && "↓"}</span>
+            );
+          })}
+        </div>
+      </div>
+
+      <div style={{ padding: 18, borderRadius: 14, background: "var(--card)", border: "1.5px solid var(--border)" }}>
+        <p style={{ margin: "0 0 14px", fontSize: 14, fontWeight: 700, color: "var(--text1)", lineHeight: 1.5 }}>{cs.question}</p>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {cs.options.map(opt => {
+            const isSelected = answered === opt.id;
+            const showResult = answered !== null;
+            let bg = "var(--card)";
+            let borderColor = "var(--border)";
+            if (showResult && opt.correct) { bg = "#05966918"; borderColor = "#059669"; }
+            else if (isSelected && !opt.correct) { bg = "#dc262612"; borderColor = "#dc2626"; }
+
+            return (
+              <div key={opt.id}>
+                <button onClick={() => { if (!answered) setAnswered(opt.id); }} disabled={!!answered} style={{
+                  width: "100%", textAlign: "left", padding: 14, borderRadius: 10, cursor: answered ? "default" : "pointer",
+                  background: bg, border: `1.5px solid ${borderColor}`, fontSize: 13, color: "var(--text1)", lineHeight: 1.5,
+                  opacity: showResult && !isSelected && !opt.correct ? 0.5 : 1, transition: "all 0.3s",
+                }}>
+                  <strong style={{ color: "var(--accent)" }}>{opt.id.toUpperCase()}.</strong> {opt.text}
+                </button>
+                {showResult && (isSelected || opt.correct) && (
+                  <div style={{ margin: "6px 0 0 8px", padding: 12, borderRadius: 8, background: "var(--tip-bg)", fontSize: 12, color: "var(--text2)", lineHeight: 1.7 }}>
+                    {opt.correct ? "✅ " : "❌ "}{opt.explanation}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {answered && (
+        <div style={{ padding: 16, borderRadius: 12, background: "#2563eb10", border: "1.5px solid #2563eb30", animation: "fadeIn 0.4s" }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "#2563eb", marginBottom: 6 }}>📝 学習のポイント</div>
+          <div style={{ fontSize: 13, color: "var(--text2)", lineHeight: 1.7 }}>{cs.keyPoint}</div>
+          {caseIdx < CASES.length - 1 && (
+            <button onClick={() => reset(caseIdx + 1)} style={{
+              marginTop: 12, padding: "8px 20px", borderRadius: 8, border: "none",
+              background: "var(--accent)", color: "#fff", fontWeight: 700, fontSize: 13, cursor: "pointer",
+            }}>次の症例へ →</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main App ──────────────────────────────────────────────────
+const TABS = [
+  { id: "ref", label: "📖 リファレンス", desc: "輸液製剤の電解質組成" },
+  { id: "sim", label: "🧮 シミュレーター", desc: "投与量を自動計算" },
+  { id: "case", label: "📋 症例演習", desc: "ケースで実践力を磨く" },
+];
+
+function App() {
+  const [tab, setTab] = useState("ref");
+
+  return (
+    <div style={{
+      "--accent": "#0d7377",
+      "--card": "rgba(255,255,255,0.75)",
+      "--card-active": "rgba(13,115,119,0.06)",
+      "--border": "#d1d5db",
+      "--text1": "#1a1a2e",
+      "--text2": "#4a5568",
+      "--text3": "#818a9a",
+      "--bar-bg": "#e5e7eb",
+      "--input-bg": "#f8f9fa",
+      "--tip-bg": "#f0f7f7",
+      "--shadow": "rgba(13,115,119,0.12)",
+      fontFamily: "'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif",
+      maxWidth: 760, margin: "0 auto", padding: "20px 16px", color: "var(--text1)",
+      minHeight: "100vh",
+    }}>
+      <style>{`
+        * { box-sizing: border-box; }
+        input[type=number]::-webkit-inner-spin-button { opacity: 1; }
+        select { appearance: auto; }
+      `}</style>
+
+      <header style={{ marginBottom: 24 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
+          <span style={{ fontSize: 28 }}>💉</span>
+          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: "var(--accent)", letterSpacing: -0.5 }}>
+            輸液電解質マスター
+          </h1>
+        </div>
+        <p style={{ margin: 0, fontSize: 13, color: "var(--text3)" }}>管理栄養士のための輸液・電解質管理 学習ツール</p>
+      </header>
+
+      <nav style={{ display: "flex", gap: 8, marginBottom: 20, flexWrap: "wrap" }}>
+        {TABS.map(t => (
+          <button key={t.id} onClick={() => setTab(t.id)} style={{
+            flex: "1 1 auto", padding: "10px 14px", borderRadius: 12, cursor: "pointer",
+            border: tab === t.id ? "2px solid var(--accent)" : "1.5px solid var(--border)",
+            background: tab === t.id ? "var(--accent)" : "var(--card)",
+            color: tab === t.id ? "#fff" : "var(--text1)",
+            transition: "all 0.2s", textAlign: "center", minWidth: 0,
+          }}>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>{t.label}</div>
+            <div style={{ fontSize: 11, marginTop: 2, opacity: tab === t.id ? 0.85 : 0.6 }}>{t.desc}</div>
+          </button>
+        ))}
+      </nav>
+
+      <main style={{ animation: "fadeIn 0.3s" }}>
+        {tab === "ref" && <ReferenceTab />}
+        {tab === "sim" && <SimulatorTab />}
+        {tab === "case" && <CaseTab />}
+      </main>
+
+      <footer style={{ marginTop: 32, paddingTop: 16, borderTop: "1px solid var(--border)", textAlign: "center" }}>
+        <p style={{ margin: 0, fontSize: 11, color: "var(--text3)", lineHeight: 1.6 }}>
+          ⚠ 本ツールは学習目的です。実際の臨床判断には必ず最新のガイドラインと指導薬剤師・医師への確認を行ってください。
+          <br />輸液の組成は代表的な値であり、製品により異なる場合があります。
+        </p>
+      </footer>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js')
+    .then(function() { console.log('SW registered'); })
+    .catch(function(e) { console.log('SW failed:', e); });
+}
+</script>
+</body>
+</html>
